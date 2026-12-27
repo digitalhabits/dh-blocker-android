@@ -1,23 +1,23 @@
 package net.kollnig.reddblockandroid.ui.screen
 
+import android.icu.text.BreakIterator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,10 +27,10 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -58,11 +58,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -70,17 +73,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlinx.coroutines.launch
 import net.kollnig.reddblockandroid.R
 import net.kollnig.reddblockandroid.BuildConfig
 import net.kollnig.reddblockandroid.data.Schedule
-import net.kollnig.reddblockandroid.data.ScheduleTiming
 import net.kollnig.reddblockandroid.service.OpeningPause
 import net.kollnig.reddblockandroid.schedule.Schedules
-import net.kollnig.reddblockandroid.ui.theme.BadgeGreen
-import net.kollnig.reddblockandroid.ui.theme.FocusSpaceAccentPalette
 import net.kollnig.reddblockandroid.ui.theme.SoftRed
 import net.kollnig.reddblockandroid.util.TamperProtection
 import net.kollnig.reddblockandroid.util.isAccessibilityServiceEnabled
@@ -300,29 +298,12 @@ fun HomeScreen(
                 }
             }
 
-            Button(
-                onClick = onCreateSchedule,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(19.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.new_focus_space), fontWeight = FontWeight.Bold)
-            }
-
-            val pauseStats = remember(refreshTick) {
-                arrayOf(OpeningPause.shown, OpeningPause.declined, OpeningPause.completed)
-            }
-            OpeningPauseCard(stringResource(R.string.opening_stats, *pauseStats))
+            OpeningPauseCard()
 
             if (schedules.isEmpty()) {
                 Card(
                     onClick = onCreateSchedule,
-                    modifier = Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(14.dp)),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
@@ -350,26 +331,43 @@ fun HomeScreen(
                     }
                 }
             } else {
-                schedules.forEachIndexed { index, schedule ->
-                    @Suppress("UNUSED_EXPRESSION") refreshTick
-                    val isActive = Schedules.isScheduleActive(schedule.id)
-                    ScheduleItem(
-                        schedule = schedule,
-                        isActive = isActive,
-                        accent = FocusSpaceAccentPalette[index % FocusSpaceAccentPalette.size],
-                        onClick = { onEditSchedule(schedule) },
-                        onToggle = {
-                            if (isActive) {
-                                onFrictionGateRequired(schedule.frictionWordCount) {
-                                    Schedules.toggle(schedule.id, context)
-                                    refreshSchedules()
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column {
+                        schedules.forEachIndexed { index, schedule ->
+                            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                            @Suppress("UNUSED_EXPRESSION") refreshTick
+                            val isActive = Schedules.isScheduleActive(schedule.id)
+                            ScheduleItem(
+                                schedule = schedule,
+                                accent = spaceColours[index % spaceColours.size],
+                                isActive = isActive,
+                                onClick = { onEditSchedule(schedule) },
+                                onToggle = {
+                                    if (isActive) {
+                                        onFrictionGateRequired(schedule.frictionWordCount) {
+                                            Schedules.toggle(schedule.id, context)
+                                            refreshSchedules()
+                                        }
+                                    } else {
+                                        Schedules.toggle(schedule.id, context)
+                                        refreshSchedules()
+                                    }
                                 }
-                            } else {
-                                Schedules.toggle(schedule.id, context)
-                                refreshSchedules()
-                            }
+                            )
                         }
-                    )
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        Row(
+                            Modifier.fillMaxWidth().clickable(onClick = onCreateSchedule).padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
+                            Text(stringResource(R.string.new_focus_space), style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -432,11 +430,16 @@ fun HomeScreen(
     }
 }
 
+private val spaceColours = listOf(
+    Color(0xFFD05A46), Color(0xFF188877), Color(0xFF7956C0),
+    Color(0xFF3875BD), Color(0xFFD58819), Color(0xFFC64F86)
+)
+
 @Composable
 private fun ScheduleItem(
     schedule: Schedule,
+    accent: Color,
     isActive: Boolean,
-    accent: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
     onToggle: () -> Unit
 ) {
@@ -444,120 +447,92 @@ private fun ScheduleItem(
         isActive -> stringResource(R.string.focus_space_blocking_now)
         !schedule.isEnabled && (schedule.disabledUntil ?: 0L) > System.currentTimeMillis() ->
             stringResource(R.string.focus_space_paused)
-        !schedule.isEnabled -> stringResource(R.string.focus_space_off)
+        !schedule.isEnabled -> null
         else -> stringResource(R.string.focus_space_scheduled)
     }
-    val timing = focusSpaceTimingSummary(schedule)
     val toggleDescription = stringResource(R.string.focus_space_toggle, schedule.name)
-
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(14.dp)),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = if (isActive) BorderStroke(1.dp, BadgeGreen.copy(alpha = 0.45f)) else null
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Surface(
-                modifier = Modifier.width(5.dp).fillMaxHeight(),
-                color = accent
-            ) {}
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 13.dp, bottom = 13.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        schedule.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        stringResource(
-                            R.string.focus_space_items,
-                            schedule.blockedWebsites.size,
-                            schedule.blockedApps.size
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        stringResource(R.string.focus_space_status_line, status, timing),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isActive) BadgeGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Switch(
-                    checked = schedule.isEnabled,
-                    onCheckedChange = { onToggle() },
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .semantics {
-                            contentDescription = toggleDescription
-                        },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
+        Box(
+            modifier = Modifier.size(36.dp)
+                .background(accent.copy(alpha = 0.19f), CircleShape)
+                .clearAndSetSemantics {},
+            contentAlignment = Alignment.Center
+        ) {
+            val initial = remember(schedule.name) {
+                val name = schedule.name.trim()
+                val boundary = BreakIterator.getCharacterInstance().apply { setText(name) }.next()
+                name.take(boundary.coerceAtLeast(0)).uppercase()
+            }
+            Text(
+                initial,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = lerp(accent, MaterialTheme.colorScheme.onSurface,
+                    if (isSystemInDarkTheme()) 0.62f else 0.45f)
+            )
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+            Text(
+                schedule.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (status != null) {
+                Text(
+                    status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isActive) MaterialTheme.colorScheme.onTertiaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+        Switch(
+            checked = schedule.isEnabled,
+            onCheckedChange = { onToggle() },
+            modifier = Modifier.semantics { contentDescription = toggleDescription },
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
+                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        )
     }
 }
 
 @Composable
-private fun focusSpaceTimingSummary(schedule: Schedule): String {
-    return when (schedule.timing.type) {
-        ScheduleTiming.ScheduleType.MANUAL -> stringResource(R.string.focus_space_manual_summary)
-        ScheduleTiming.ScheduleType.DAILY -> {
-            val start = schedule.timing.time?.toString() ?: ""
-            val end = schedule.timing.endTime?.toString() ?: ""
-            stringResource(R.string.focus_space_daily_summary, start, end)
-        }
-        ScheduleTiming.ScheduleType.WEEKLY -> {
-            val days = schedule.timing.daysOfWeek
-                .sortedBy { it.value }
-                .joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
-            val start = schedule.timing.time?.toString() ?: ""
-            val end = schedule.timing.endTime?.toString() ?: ""
-            if (days.isBlank()) {
-                stringResource(R.string.focus_space_daily_summary, start, end)
-            } else {
-                stringResource(R.string.focus_space_weekly_summary, days, start, end)
-            }
-        }
-    }
-}
-
-@Composable
-private fun OpeningPauseCard(stats: String) {
+private fun OpeningPauseCard() {
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(OpeningPause.selected) }
-    Card(
+    val dark = isSystemInDarkTheme()
+    Surface(
         onClick = { editing = true },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(16.dp),
+        color = if (dark) Color(0xFF533326) else Color(0xFFFFDBB9),
+        contentColor = if (dark) Color(0xFFFFDEC6) else Color(0xFF622C18)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.opening_pause), Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.opening_selected, selected.size),
-                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
+        Row(
+            Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(Icons.Rounded.Spa, null, Modifier.size(28.dp),
+                tint = if (dark) Color(0xFFFFAB79) else Color(0xFFAF4820))
+            Text(stringResource(R.string.opening_pause), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium)
+            if (selected.isNotEmpty()) {
+                Text(
+                    pluralStringResource(R.plurals.opening_selected, selected.size, selected.size),
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
-            Text(stringResource(R.string.opening_hint), style = MaterialTheme.typography.bodySmall)
-            Text(stats, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
         }
     }
     if (editing) {
