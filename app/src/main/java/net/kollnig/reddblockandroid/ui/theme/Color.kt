@@ -33,14 +33,6 @@ val TextPrimary = Color(0xFF1E2938)
 val TextSecondary = Color(0xFF657181)
 val TextHint = Color(0xFF9AA1A8)
 
-// A restrained deterministic palette for focus-space card edge accents.
-val FocusSpaceAccentPalette = listOf(
-    Color(0xFFBFDAD2),
-    Color(0xFFE5C7B9),
-    Color(0xFFC7D2E8),
-    Color(0xFFE4D5A8)
-)
-
 // ── Dark theme equivalents ──────────────────────────────────────
 
 val DarkBackground = Color(0xFF151A22)

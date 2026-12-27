@@ -24,15 +24,9 @@
     <string name="new_focus_space">New focus space</string>
     <string name="edit_focus_space">Edit focus space</string>
     <string name="focus_space_name">Focus space name</string>
-    <string name="focus_space_items">%1$d websites · %2$d apps</string>
     <string name="focus_space_blocking_now">Blocking now</string>
-    <string name="focus_space_off">Off</string>
     <string name="focus_space_paused">Paused</string>
     <string name="focus_space_scheduled">Scheduled</string>
-    <string name="focus_space_manual_summary">Manual · starts when enabled</string>
-    <string name="focus_space_daily_summary">Daily %1$s – %2$s</string>
-    <string name="focus_space_weekly_summary">%1$s · %2$s – %3$s</string>
-    <string name="focus_space_status_line">%1$s · %2$s</string>
     <string name="focus_space_toggle">Toggle %s</string>
     <string name="focus_space_empty_title">No focus spaces yet</string>
     <string name="focus_space_empty_desc">Create one to choose what you want to protect your attention from.</string>
@@ -220,7 +214,10 @@
     </plurals>
 
     <string name="opening_pause">Pause before opening</string>
-    <string name="opening_selected">Selected: %1$d</string>
+    <plurals name="opening_selected">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
     <string name="opening_hint">Wait 5 seconds to open a selected app. Reopen it freely for 10 minutes.</string>
     <string name="opening_stats">Pauses: %1$d · Not now: %2$d · Continued: %3$d</string>
     <string name="opening_question">Open %1$s?</string>

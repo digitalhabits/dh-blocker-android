@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.kollnig.reddblockandroid.R
+import net.kollnig.reddblockandroid.service.OpeningPause
 import net.kollnig.reddblockandroid.data.Schedule
 import net.kollnig.reddblockandroid.data.ScheduleTiming
 import net.kollnig.reddblockandroid.data.WordCount
@@ -870,6 +871,16 @@ internal fun AppPickerDialog(
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
+                if (openingSelection != null) {
+                    Text(stringResource(R.string.opening_hint), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.opening_stats, OpeningPause.shown, OpeningPause.declined,
+                            OpeningPause.completed),
+                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
