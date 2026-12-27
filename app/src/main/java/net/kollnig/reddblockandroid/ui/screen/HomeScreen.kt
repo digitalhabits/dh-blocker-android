@@ -77,6 +77,7 @@ import net.kollnig.reddblockandroid.R
 import net.kollnig.reddblockandroid.BuildConfig
 import net.kollnig.reddblockandroid.data.Schedule
 import net.kollnig.reddblockandroid.data.ScheduleTiming
+import net.kollnig.reddblockandroid.service.OpeningPause
 import net.kollnig.reddblockandroid.schedule.Schedules
 import net.kollnig.reddblockandroid.ui.theme.BadgeGreen
 import net.kollnig.reddblockandroid.ui.theme.FocusSpaceAccentPalette
@@ -313,6 +314,11 @@ fun HomeScreen(
                 Text(stringResource(R.string.new_focus_space), fontWeight = FontWeight.Bold)
             }
 
+            val pauseStats = remember(refreshTick) {
+                arrayOf(OpeningPause.shown, OpeningPause.declined, OpeningPause.completed)
+            }
+            OpeningPauseCard(stringResource(R.string.opening_stats, *pauseStats))
+
             if (schedules.isEmpty()) {
                 Card(
                     onClick = onCreateSchedule,
@@ -528,5 +534,42 @@ private fun focusSpaceTimingSummary(schedule: Schedule): String {
                 stringResource(R.string.focus_space_weekly_summary, days, start, end)
             }
         }
+    }
+}
+
+@Composable
+private fun OpeningPauseCard(stats: String) {
+    var editing by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(OpeningPause.selected) }
+    Card(
+        onClick = { editing = true },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.opening_pause), Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.opening_selected, selected.size),
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
+            }
+            Text(stringResource(R.string.opening_hint), style = MaterialTheme.typography.bodySmall)
+            Text(stats, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (editing) {
+        AppPickerDialog(
+            openingSelection = selected,
+            alreadySelected = emptySet(),
+            onAppsSelected = {
+                selected = it.toSet()
+                OpeningPause.selected = selected
+                editing = false
+            },
+            onDismiss = { editing = false }
+        )
     }
 }

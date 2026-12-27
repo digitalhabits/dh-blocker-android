@@ -7,6 +7,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import net.kollnig.reddblockandroid.schedule.Schedules
+import net.kollnig.reddblockandroid.service.OpeningCountdown
+import net.kollnig.reddblockandroid.service.OpeningPause
+import net.kollnig.reddblockandroid.ui.screen.OpeningPauseScreen
 import net.kollnig.reddblockandroid.ui.screen.FrictionGateScreen
 import net.kollnig.reddblockandroid.ui.theme.ReDDBlockAndroidTheme
 import net.kollnig.reddblockandroid.util.TamperProtection
@@ -21,12 +24,16 @@ import net.kollnig.reddblockandroid.util.TamperProtection
 class UnlockActivity : ComponentActivity() {
 
     companion object {
+        const val EXTRA_OPENING_APP = "opening_app"
         const val EXTRA_SCHEDULE_ID = "schedule_id"
         const val EXTRA_SCHEDULE_NAME = "schedule_name"
         const val EXTRA_BLOCKED_TARGET = "blocked_target"
         const val EXTRA_IS_WEBSITE = "is_website"
         const val EXTRA_IS_SETTINGS = "is_settings"
     }
+
+    private var countdown = OpeningCountdown()
+    private var replacingGate = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +42,38 @@ class UnlockActivity : ComponentActivity() {
         val scheduleId = intent.getStringExtra(EXTRA_SCHEDULE_ID)
         val scheduleName = intent.getStringExtra(EXTRA_SCHEDULE_NAME)
         val blockedTarget = intent.getStringExtra(EXTRA_BLOCKED_TARGET)
+        intent.getStringExtra(EXTRA_OPENING_APP)?.let { pkg ->
+            if (pkg !in OpeningPause.selected || Schedules.findBlockingScheduleForApp(pkg) != null) {
+                finish()
+                return
+            }
+            if (savedInstanceState?.getString(EXTRA_OPENING_APP) == pkg) {
+                countdown = OpeningCountdown(savedInstanceState.getLong("deadline").takeIf { it > 0 })
+            } else {
+                OpeningPause.show()
+            }
+            setContent {
+                ReDDBlockAndroidTheme {
+                    OpeningPauseScreen(blockedTarget ?: pkg, countdown,
+                        onDecline = {
+                            if (!replacingGate && !isFinishing) {
+                                OpeningPause.decline()
+                                goHomeAndFinish()
+                            }
+                        },
+                        onComplete = {
+                            if (!replacingGate && !isFinishing && hasWindowFocus()) {
+                                if (pkg in OpeningPause.selected && Schedules.findBlockingScheduleForApp(pkg) == null) {
+                                    OpeningPause.complete(pkg)
+                                }
+                            }
+                            if (!replacingGate) finish()
+                        }
+                    )
+                }
+            }
+            return
+        }
         val isWebsite = intent.getBooleanExtra(EXTRA_IS_WEBSITE, false)
         val isSettings = intent.getBooleanExtra(EXTRA_IS_SETTINGS, false)
         val schedule = scheduleId?.let { Schedules.get(it) }
@@ -91,10 +130,23 @@ class UnlockActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (replacingGate) return
+        outState.putString(EXTRA_OPENING_APP, intent.getStringExtra(EXTRA_OPENING_APP))
+        outState.putLong("deadline", countdown.deadline ?: 0)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!replacingGate && !isChangingConfigurations && intent.hasExtra(EXTRA_OPENING_APP)) finish()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // singleTask delivers a fresh block target to the existing instance
         // instead of creating a new activity; re-render with the new extras.
+        replacingGate = true
         setIntent(intent)
         recreate()
     }
