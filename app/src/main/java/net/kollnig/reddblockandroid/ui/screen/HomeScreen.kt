@@ -1,8 +1,11 @@
 package net.kollnig.reddblockandroid.ui.screen
 
+import android.icu.text.BreakIterator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,6 +27,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.HorizontalDivider
@@ -53,11 +58,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -334,6 +342,7 @@ fun HomeScreen(
                             val isActive = Schedules.isScheduleActive(schedule.id)
                             ScheduleItem(
                                 schedule = schedule,
+                                accent = spaceColours[index % spaceColours.size],
                                 isActive = isActive,
                                 onClick = { onEditSchedule(schedule) },
                                 onToggle = {
@@ -421,9 +430,15 @@ fun HomeScreen(
     }
 }
 
+private val spaceColours = listOf(
+    Color(0xFFD05A46), Color(0xFF188877), Color(0xFF7956C0),
+    Color(0xFF3875BD), Color(0xFFD58819), Color(0xFFC64F86)
+)
+
 @Composable
 private fun ScheduleItem(
     schedule: Schedule,
+    accent: Color,
     isActive: Boolean,
     onClick: () -> Unit,
     onToggle: () -> Unit
@@ -441,7 +456,26 @@ private fun ScheduleItem(
             .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+        Box(
+            modifier = Modifier.size(36.dp)
+                .background(accent.copy(alpha = 0.19f), CircleShape)
+                .clearAndSetSemantics {},
+            contentAlignment = Alignment.Center
+        ) {
+            val initial = remember(schedule.name) {
+                val name = schedule.name.trim()
+                val boundary = BreakIterator.getCharacterInstance().apply { setText(name) }.next()
+                name.take(boundary.coerceAtLeast(0)).uppercase()
+            }
+            Text(
+                initial,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = lerp(accent, MaterialTheme.colorScheme.onSurface,
+                    if (isSystemInDarkTheme()) 0.62f else 0.45f)
+            )
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
             Text(
                 schedule.name,
                 style = MaterialTheme.typography.titleMedium,
@@ -452,7 +486,8 @@ private fun ScheduleItem(
                 Text(
                     status,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (isActive) MaterialTheme.colorScheme.onTertiaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -461,6 +496,8 @@ private fun ScheduleItem(
             onCheckedChange = { onToggle() },
             modifier = Modifier.semantics { contentDescription = toggleDescription },
             colors = SwitchDefaults.colors(
+                checkedTrackColor = MaterialTheme.colorScheme.tertiary,
+                checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
                 uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
             )
@@ -472,22 +509,26 @@ private fun ScheduleItem(
 private fun OpeningPauseCard() {
     var editing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(OpeningPause.selected) }
+    val dark = isSystemInDarkTheme()
     Surface(
         onClick = { editing = true },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(16.dp),
+        color = if (dark) Color(0xFF533326) else Color(0xFFFFDBB9),
+        contentColor = if (dark) Color(0xFFFFDEC6) else Color(0xFF622C18)
     ) {
         Row(
             Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Icon(Icons.Rounded.Spa, null, Modifier.size(28.dp),
+                tint = if (dark) Color(0xFFFFAB79) else Color(0xFFAF4820))
             Text(stringResource(R.string.opening_pause), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium)
             if (selected.isNotEmpty()) {
                 Text(
                     pluralStringResource(R.plurals.opening_selected, selected.size, selected.size),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }

@@ -213,7 +213,7 @@
         <item quantity="other">%d minutes</item>
     </plurals>
 
-    <string name="opening_pause">Pause before opening</string>
+    <string name="opening_pause">Pause app before opening</string>
     <plurals name="opening_selected">
         <item quantity="one">%1$d app</item>
         <item quantity="other">%1$d apps</item>
