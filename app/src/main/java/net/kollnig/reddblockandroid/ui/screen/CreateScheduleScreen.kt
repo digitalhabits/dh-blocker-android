@@ -1,5 +1,6 @@
 package net.kollnig.reddblockandroid.ui.screen
 
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.clickable
@@ -89,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.kollnig.reddblockandroid.R
+import net.kollnig.reddblockandroid.service.OpeningPause
 import net.kollnig.reddblockandroid.data.Schedule
 import net.kollnig.reddblockandroid.data.ScheduleTiming
 import net.kollnig.reddblockandroid.data.WordCount
@@ -818,7 +820,8 @@ private fun TimePickerDialog(
 }
 
 @Composable
-private fun AppPickerDialog(
+internal fun AppPickerDialog(
+    openingSelection: Set<String>? = null,
     alreadySelected: Set<String>,
     onAppsSelected: (List<String>) -> Unit,
     onDismiss: () -> Unit
@@ -827,14 +830,20 @@ private fun AppPickerDialog(
     var installedApps by remember { mutableStateOf<List<ApplicationInfo>?>(null) }
     var labelCache by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
-    LaunchedEffect(alreadySelected) {
+    LaunchedEffect(alreadySelected, openingSelection) {
         val (apps, labels) = withContext(Dispatchers.IO) {
+            val homeApps = if (openingSelection == null) emptySet() else {
+                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                context.packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet()
+            }
             val allApps = context.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
                 .filter { appInfo ->
                     val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                     val hasLauncher = context.packageManager.getLaunchIntentForPackage(appInfo.packageName) != null
                     val isNotSelf = appInfo.packageName != context.packageName
-                    (!isSystem || hasLauncher) && isNotSelf && !alreadySelected.contains(appInfo.packageName)
+                    val eligible = if (openingSelection != null) hasLauncher && appInfo.packageName !in homeApps
+                        else !isSystem || hasLauncher
+                    eligible && isNotSelf && !alreadySelected.contains(appInfo.packageName)
                 }
             val cache = allApps.associate {
                 it.packageName to context.packageManager.getApplicationLabel(it).toString()
@@ -846,7 +855,7 @@ private fun AppPickerDialog(
     }
 
     var searchQuery by remember { mutableStateOf("") }
-    val selected = remember { mutableStateListOf<String>() }
+    val selected = remember { mutableStateListOf<String>().apply { addAll(openingSelection.orEmpty()) } }
     val filteredApps = installedApps?.let { apps ->
         if (searchQuery.isBlank()) apps else apps.filter {
             val label = labelCache[it.packageName] ?: it.packageName
@@ -856,9 +865,22 @@ private fun AppPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.select_apps), fontWeight = FontWeight.Bold) },
+        title = {
+            Text(stringResource(if (openingSelection == null) R.string.select_apps else R.string.opening_pause),
+                fontWeight = FontWeight.Bold)
+        },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
+                if (openingSelection != null) {
+                    Text(stringResource(R.string.opening_hint), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.opening_stats, OpeningPause.shown, OpeningPause.declined,
+                            OpeningPause.completed),
+                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -910,8 +932,10 @@ private fun AppPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onAppsSelected(selected.toList()) }, enabled = selected.isNotEmpty()) {
-                Text(stringResource(R.string.add_selected, selected.size), fontWeight = FontWeight.Bold)
+            TextButton(onClick = { onAppsSelected(selected.toList()) }, enabled = openingSelection != null || selected.isNotEmpty()) {
+                val label = if (openingSelection != null) stringResource(R.string.save)
+                    else stringResource(R.string.add_selected, selected.size)
+                Text(label, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }

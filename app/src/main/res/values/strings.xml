@@ -5,7 +5,7 @@
 
     <!-- Consent Screen -->
     <string name="accessibility_consent_title">Consent necessary</string>
-    <string name="accessibility_consent_text">Digital Habits: Blocker needs your explicit permission to use the Android Accessibility feature. We use this feature to detect and block access to specific apps and websites according to your schedules.\n\nTap \"I Agree\" to proceed to your Settings and enable it.</string>
+    <string name="accessibility_consent_text">Digital Habits: Blocker needs your explicit permission to use the Android Accessibility feature. We use this feature to detect and block access to specific apps and websites according to your schedules and to pause before opening apps you choose.\n\nTap \"I Agree\" to proceed to your Settings and enable it.</string>
     <string name="accessibility_consent_agree">I Agree</string>
     <string name="accessibility_consent_deny">Not Now</string>
 
@@ -24,15 +24,9 @@
     <string name="new_focus_space">New focus space</string>
     <string name="edit_focus_space">Edit focus space</string>
     <string name="focus_space_name">Focus space name</string>
-    <string name="focus_space_items">%1$d websites · %2$d apps</string>
     <string name="focus_space_blocking_now">Blocking now</string>
-    <string name="focus_space_off">Off</string>
     <string name="focus_space_paused">Paused</string>
     <string name="focus_space_scheduled">Scheduled</string>
-    <string name="focus_space_manual_summary">Manual · starts when enabled</string>
-    <string name="focus_space_daily_summary">Daily %1$s – %2$s</string>
-    <string name="focus_space_weekly_summary">%1$s · %2$s – %3$s</string>
-    <string name="focus_space_status_line">%1$s · %2$s</string>
     <string name="focus_space_toggle">Toggle %s</string>
     <string name="focus_space_empty_title">No focus spaces yet</string>
     <string name="focus_space_empty_desc">Create one to choose what you want to protect your attention from.</string>
@@ -200,7 +194,7 @@
 
     <!-- Accessibility Service config -->
     <string name="accessibility_service_label">Digital Habits: Blocker</string>
-    <string name="accessibility_service_summary">Monitors app launches and browser navigation to enforce blocking schedules.</string>
+    <string name="accessibility_service_summary">Monitors app launches and browser navigation to enforce blocking schedules and pause before opening selected apps.</string>
     
     <!-- Backup -->
     <string name="export_rules">Export Rules</string>
@@ -218,4 +212,16 @@
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
+
+    <string name="opening_pause">Pause app before opening</string>
+    <plurals name="opening_selected">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="opening_hint">Wait 5 seconds to open a selected app. Reopen it freely for 10 minutes.</string>
+    <string name="opening_stats">Pauses: %1$d · Not now: %2$d · Continued: %3$d</string>
+    <string name="opening_question">Open %1$s?</string>
+    <string name="opening_decline">Not now</string>
+    <string name="opening_continue">Take a breath to open %1$s</string>
+    <string name="opening_countdown">Opening in %1$d…</string>
 </resources>

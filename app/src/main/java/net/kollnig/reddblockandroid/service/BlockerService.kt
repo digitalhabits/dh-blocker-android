@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import net.kollnig.reddblockandroid.MainActivity
 import net.kollnig.reddblockandroid.R
 import net.kollnig.reddblockandroid.UnlockActivity
 import net.kollnig.reddblockandroid.schedule.Schedules
@@ -23,6 +24,7 @@ import androidx.core.net.toUri
 @SuppressLint("AccessibilityPolicy")
 class BlockerService : AccessibilityService() {
 
+    private val visits = OpeningVisits()
     private var lastCheckedUrl: String? = null
     private var lastUrlCheckTime: Long = 0
     private val URL_CHECK_THROTTLE_MS = 500L
@@ -56,6 +58,7 @@ class BlockerService : AccessibilityService() {
             val deviceContext = createDeviceProtectedStorageContext()
             prefs = deviceContext.getSharedPreferences("prefs", MODE_PRIVATE)
         }
+        visits.adopt(activePackage())
         TamperProtection.settingsAccess.onGranted = onSettingsAccessGranted
         // Also restore the expiry check if the service reconnects during an access window.
         settingsPageChecks.request(checkImmediately = true)
@@ -71,13 +74,32 @@ class BlockerService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && !isStateChange) return
 
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName) return
+        if (pkg == packageName) {
+            if (isStateChange && event.className == MainActivity::class.java.name) visits.adopt(pkg)
+            return
+        }
 
         // Force-stopping the blocker also disables its accessibility service, so
         // while any block is active, gate our own pages in Settings.
         if (pkg in SETTINGS_PACKAGES && settingsPageChecks.request(checkImmediately = isStateChange)) return
 
-        // Window state changes are only needed for the Settings guard above.
+        if (isStateChange && OpeningPause.selected.isNotEmpty() && pkg != "com.android.systemui" &&
+            activePackage() == pkg
+        ) {
+            if (pkg in OpeningPause.selected) {
+                val blocked = Schedules.findBlockingScheduleForApp(pkg) != null ||
+                    (isSupportedBrowser(pkg) && websiteGateTakesPriority(event))
+                if (visits.enter(pkg, System.currentTimeMillis(), OpeningPause.until(pkg), blocked)) {
+                    startActivity(Intent(this, UnlockActivity::class.java).apply {
+                        putExtra(UnlockActivity.EXTRA_OPENING_APP, pkg)
+                        putExtra(UnlockActivity.EXTRA_BLOCKED_TARGET, getAppLabel(pkg))
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                }
+            } else {
+                visits.adopt(pkg)
+            }
+        }
         if (isStateChange) return
 
         // Check for website blocking in supported browsers.
@@ -97,6 +119,7 @@ class BlockerService : AccessibilityService() {
                             val blockingSchedule = Schedules.findBlockingScheduleForWebsite(domain)
                             if (blockingSchedule != null) {
                                 Log.d(TAG, "Blocking website $domain in browser ($pkg)")
+                                visits.adopt(pkg)
                                 navigateBrowserToBlank(pkg)
                                 launchFrictionGate(blockingSchedule.id, blockingSchedule.name, domain, isWebsite = true)
                                 return
@@ -114,6 +137,7 @@ class BlockerService : AccessibilityService() {
         if (blockingSchedule != null) {
             val now = System.currentTimeMillis()
             if (pkg != lastBlockedPkg || now - lastBlockedTime >= APP_BLOCK_THROTTLE_MS) {
+                visits.adopt(pkg)
                 lastBlockedPkg = pkg
                 lastBlockedTime = now
                 Log.d(TAG, "Blocking app $pkg by schedule: $blockingSchedule")
@@ -240,6 +264,22 @@ class BlockerService : AccessibilityService() {
     }
 
     private fun forceStopLabel(): String = settingsString("force_stop") ?: "Force stop"
+
+    private fun activePackage(): String? {
+        val root = rootInActiveWindow ?: return null
+        return try {
+            root.packageName?.toString()
+        } finally {
+            root.recycle()
+        }
+    }
+
+    private fun websiteGateTakesPriority(event: AccessibilityEvent): Boolean {
+        if (Schedules.findActiveSchedules().none { it.blockedWebsites.isNotEmpty() }) return false
+        // A browser may still be loading a blocked site when its window first appears.
+        val domain = extractUrlFromEvent(event)?.let(::extractDomain) ?: return true
+        return Schedules.findBlockingScheduleForWebsite(domain) != null
+    }
 
     private fun launchFrictionGate(
         scheduleId: String,
