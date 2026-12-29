@@ -1,7 +1,5 @@
 package net.kollnig.reddblockandroid.ui.screen
 
-import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,14 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,15 +31,11 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,13 +59,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -87,10 +77,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import net.kollnig.reddblockandroid.R
-import net.kollnig.reddblockandroid.service.OpeningPause
 import net.kollnig.reddblockandroid.data.Schedule
 import net.kollnig.reddblockandroid.data.ScheduleTiming
 import net.kollnig.reddblockandroid.data.WordCount
@@ -727,7 +714,14 @@ private fun TimePickerDialog(
     )
 }
 
-private class WebsiteSelection(initial: List<String>) {
+internal class WebsiteSelection(initial: List<String>) {
+    companion object {
+        val Saver = listSaver<WebsiteSelection, String>(
+            save = { listOf(it.input, it.error.toString()) + it.domains },
+            restore = { WebsiteSelection(it.drop(2)).apply { input = it[0]; error = it[1].toBoolean() } }
+        )
+    }
+
     var domains by mutableStateOf(initial)
     var input by mutableStateOf("")
     var error by mutableStateOf(false)
@@ -748,7 +742,7 @@ private class WebsiteSelection(initial: List<String>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WebsiteEditor(selection: WebsiteSelection) {
+internal fun WebsiteEditor(selection: WebsiteSelection) {
     if (selection.domains.isNotEmpty()) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -827,154 +821,5 @@ private fun WebsiteEditor(selection: WebsiteSelection) {
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
-    )
-}
-
-@Composable
-internal fun AppPickerDialog(
-    openingSelection: Set<String>? = null,
-    alreadySelected: Set<String>,
-    onAppsSelected: (List<String>) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    var installedApps by remember { mutableStateOf<List<ApplicationInfo>?>(null) }
-    var labelCache by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-
-    LaunchedEffect(alreadySelected, openingSelection) {
-        val (apps, labels) = withContext(Dispatchers.IO) {
-            val homeApps = if (openingSelection == null) emptySet() else {
-                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                context.packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet()
-            }
-            val allApps = context.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
-                .filter { appInfo ->
-                    val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                    val hasLauncher = context.packageManager.getLaunchIntentForPackage(appInfo.packageName) != null
-                    val isNotSelf = appInfo.packageName != context.packageName
-                    val eligible = if (openingSelection != null) hasLauncher && appInfo.packageName !in homeApps
-                        else !isSystem || hasLauncher
-                    eligible && isNotSelf && !alreadySelected.contains(appInfo.packageName)
-                }
-            val cache = allApps.associate {
-                it.packageName to context.packageManager.getApplicationLabel(it).toString()
-            }
-            allApps.sortedBy { cache[it.packageName]?.lowercase() } to cache
-        }
-        installedApps = apps
-        labelCache = labels
-    }
-
-    var searchQuery by remember { mutableStateOf("") }
-    val selected = remember {
-        mutableStateListOf<String>().apply { addAll(openingSelection.orEmpty().filterNot(OpeningPause::isWebsite)) }
-    }
-    val websites = remember {
-        WebsiteSelection(openingSelection.orEmpty().filter(OpeningPause::isWebsite).map(OpeningPause::domain))
-    }
-    var showWebsites by remember { mutableStateOf(false) }
-    val filteredApps = installedApps?.let { apps ->
-        if (searchQuery.isBlank()) apps else apps.filter {
-            val label = labelCache[it.packageName] ?: it.packageName
-            label.contains(searchQuery, ignoreCase = true) || it.packageName.contains(searchQuery, ignoreCase = true)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(if (openingSelection == null) R.string.select_apps else R.string.opening_pause),
-                fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (openingSelection != null) {
-                    Text(stringResource(R.string.opening_hint), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        stringResource(R.string.opening_stats, OpeningPause.shown, OpeningPause.declined,
-                            OpeningPause.completed),
-                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        listOf(R.string.opening_apps, R.string.opening_websites).forEachIndexed { index, label ->
-                            SegmentedButton(
-                                selected = showWebsites == (index == 1),
-                                onClick = { showWebsites = index == 1 },
-                                shape = SegmentedButtonDefaults.itemShape(index, 2)
-                            ) { Text(stringResource(label)) }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (showWebsites) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) { WebsiteEditor(websites) }
-                    return@Column
-                }
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.search_apps)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) }
-                )
-                Spacer(Modifier.height(8.dp))
-                if (filteredApps == null) {
-                    Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        items(filteredApps, key = { it.packageName }) { appInfo ->
-                            val label = labelCache[appInfo.packageName] ?: appInfo.packageName
-                            val isChecked = selected.contains(appInfo.packageName)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = isChecked,
-                                    onCheckedChange = {
-                                        if (isChecked) selected.remove(appInfo.packageName)
-                                        else selected.add(appInfo.packageName)
-                                    },
-                                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        appInfo.packageName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.outline,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (websites.commit()) {
-                    onAppsSelected(selected + websites.domains.map(OpeningPause::websiteKey))
-                } else {
-                    showWebsites = true
-                }
-            }, enabled = openingSelection != null || selected.isNotEmpty()) {
-                val label = if (openingSelection != null) stringResource(R.string.save)
-                    else stringResource(R.string.add_selected, selected.size)
-                Text(label, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }

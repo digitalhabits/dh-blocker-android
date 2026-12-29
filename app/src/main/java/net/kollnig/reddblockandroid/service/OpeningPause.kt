@@ -61,7 +61,7 @@ internal class OpeningVisits {
 
 internal class OpeningCountdown(var deadline: Long? = null) {
     fun start(now: Long) {
-        if (deadline == null) deadline = now + 5_000
+        if (deadline == null) deadline = now + 10_000
     }
 
     fun remaining(now: Long) = deadline?.let { (it - now).coerceAtLeast(0) }

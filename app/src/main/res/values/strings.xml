@@ -214,10 +214,11 @@
     </plurals>
 
     <string name="opening_pause">Pause before opening apps and websites</string>
+    <string name="opening_title">Opening pause</string>
     <string name="opening_apps">Apps</string>
     <string name="opening_websites">Websites</string>
     <string name="opening_selected">%1$d selected</string>
-    <string name="opening_hint">Wait 5 seconds to open an app or website. Reopen it freely for 10 minutes. Websites include subdomains in supported browsers.</string>
+    <string name="opening_hint">Wait 10 seconds to open an app or website. Reopen it freely for 10 minutes. Websites include subdomains in supported browsers.</string>
     <string name="opening_stats">Pauses: %1$d · Not now: %2$d · Continued: %3$d</string>
     <string name="opening_question">Open %1$s?</string>
     <string name="opening_decline">Not now</string>

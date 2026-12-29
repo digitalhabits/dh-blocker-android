@@ -86,6 +86,7 @@ import net.kollnig.reddblockandroid.util.prefs
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    onEditPause: () -> Unit,
     onCreateSchedule: () -> Unit,
     onEditSchedule: (Schedule) -> Unit,
     onFrictionGateRequired: (wordCount: Int, onPassed: () -> Unit) -> Unit
@@ -297,7 +298,7 @@ fun HomeScreen(
                 }
             }
 
-            OpeningPauseCard()
+            OpeningPauseCard(OpeningPause.selected.size, onEditPause)
 
             if (schedules.isEmpty()) {
                 Card(
@@ -505,12 +506,10 @@ private fun ScheduleItem(
 }
 
 @Composable
-private fun OpeningPauseCard() {
-    var editing by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(OpeningPause.selected) }
+private fun OpeningPauseCard(count: Int, onEdit: () -> Unit) {
     val dark = isSystemInDarkTheme()
     Surface(
-        onClick = { editing = true },
+        onClick = onEdit,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = if (dark) Color(0xFF533326) else Color(0xFFFFDBB9),
@@ -525,25 +524,13 @@ private fun OpeningPauseCard() {
                 tint = if (dark) Color(0xFFFFAB79) else Color(0xFFAF4820))
             Text(stringResource(R.string.opening_pause), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium)
-            if (selected.isNotEmpty()) {
+            if (count > 0) {
                 Text(
-                    stringResource(R.string.opening_selected, selected.size),
+                    stringResource(R.string.opening_selected, count),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
         }
-    }
-    if (editing) {
-        AppPickerDialog(
-            openingSelection = selected,
-            alreadySelected = emptySet(),
-            onAppsSelected = {
-                selected = it.toSet()
-                OpeningPause.selected = selected
-                editing = false
-            },
-            onDismiss = { editing = false }
-        )
     }
 }

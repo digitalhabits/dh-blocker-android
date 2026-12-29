@@ -61,7 +61,7 @@ class OpeningPauseTest {
         assertNull(timer.remaining(10000))
         timer.start(10000)
         timer.start(12000)
-        assertEquals(1L, timer.remaining(14999))
-        assertEquals(0L, timer.remaining(15000))
+        assertEquals(1L, timer.remaining(19999))
+        assertEquals(0L, timer.remaining(20000))
     }
 }

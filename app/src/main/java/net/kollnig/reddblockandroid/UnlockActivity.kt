@@ -65,6 +65,7 @@ class UnlockActivity : ComponentActivity() {
             setContent {
                 ReDDBlockAndroidTheme {
                     OpeningPauseScreen(blockedTarget ?: key, countdown,
+                        appPackage = key.takeIf { browser == null },
                         onDecline = {
                             if (!replacingGate && !isFinishing) {
                                 OpeningPause.decline()
