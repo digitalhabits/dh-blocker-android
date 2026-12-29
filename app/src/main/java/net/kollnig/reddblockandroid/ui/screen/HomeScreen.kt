@@ -342,7 +342,7 @@ fun HomeScreen(
                             val isActive = Schedules.isScheduleActive(schedule.id)
                             ScheduleItem(
                                 schedule = schedule,
-                                accent = spaceColours[index % spaceColours.size],
+                                index = index,
                                 isActive = isActive,
                                 onClick = { onEditSchedule(schedule) },
                                 onToggle = {
@@ -436,9 +436,33 @@ private val spaceColours = listOf(
 )
 
 @Composable
+internal fun SpaceInitial(spaceName: String, index: Int) {
+    val accent = spaceColours[index % spaceColours.size]
+    Box(
+        modifier = Modifier.size(36.dp)
+            .background(accent.copy(alpha = 0.19f), CircleShape)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center
+    ) {
+        val initial = remember(spaceName) {
+            val name = spaceName.trim()
+            val boundary = BreakIterator.getCharacterInstance().apply { setText(name) }.next()
+            name.take(boundary.coerceAtLeast(0)).uppercase()
+        }
+        Text(
+            initial,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = lerp(accent, MaterialTheme.colorScheme.onSurface,
+                if (isSystemInDarkTheme()) 0.62f else 0.45f)
+        )
+    }
+}
+
+@Composable
 private fun ScheduleItem(
     schedule: Schedule,
-    accent: Color,
+    index: Int,
     isActive: Boolean,
     onClick: () -> Unit,
     onToggle: () -> Unit
@@ -456,25 +480,7 @@ private fun ScheduleItem(
             .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier.size(36.dp)
-                .background(accent.copy(alpha = 0.19f), CircleShape)
-                .clearAndSetSemantics {},
-            contentAlignment = Alignment.Center
-        ) {
-            val initial = remember(schedule.name) {
-                val name = schedule.name.trim()
-                val boundary = BreakIterator.getCharacterInstance().apply { setText(name) }.next()
-                name.take(boundary.coerceAtLeast(0)).uppercase()
-            }
-            Text(
-                initial,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = lerp(accent, MaterialTheme.colorScheme.onSurface,
-                    if (isSystemInDarkTheme()) 0.62f else 0.45f)
-            )
-        }
+        SpaceInitial(schedule.name, index)
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
             Text(
                 schedule.name,
