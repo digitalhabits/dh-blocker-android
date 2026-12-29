@@ -63,7 +63,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -528,7 +527,7 @@ private fun OpeningPauseCard() {
                 style = MaterialTheme.typography.titleMedium)
             if (selected.isNotEmpty()) {
                 Text(
-                    pluralStringResource(R.plurals.opening_selected, selected.size, selected.size),
+                    stringResource(R.string.opening_selected, selected.size),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }

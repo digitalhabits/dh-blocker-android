@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import net.kollnig.reddblockandroid.service.openFocusPage
 import net.kollnig.reddblockandroid.schedule.Schedules
 import net.kollnig.reddblockandroid.service.OpeningCountdown
 import net.kollnig.reddblockandroid.service.OpeningPause
@@ -24,6 +25,7 @@ import net.kollnig.reddblockandroid.util.TamperProtection
 class UnlockActivity : ComponentActivity() {
 
     companion object {
+        const val EXTRA_BROWSER = "opening_browser"
         const val EXTRA_OPENING_APP = "opening_app"
         const val EXTRA_SCHEDULE_ID = "schedule_id"
         const val EXTRA_SCHEDULE_NAME = "schedule_name"
@@ -42,29 +44,38 @@ class UnlockActivity : ComponentActivity() {
         val scheduleId = intent.getStringExtra(EXTRA_SCHEDULE_ID)
         val scheduleName = intent.getStringExtra(EXTRA_SCHEDULE_NAME)
         val blockedTarget = intent.getStringExtra(EXTRA_BLOCKED_TARGET)
-        intent.getStringExtra(EXTRA_OPENING_APP)?.let { pkg ->
-            if (pkg !in OpeningPause.selected || Schedules.findBlockingScheduleForApp(pkg) != null) {
+        intent.getStringExtra(EXTRA_OPENING_APP)?.let { key ->
+            val browser = intent.getStringExtra(EXTRA_BROWSER)
+            fun eligible(): Boolean {
+                if (Schedules.findBlockingScheduleForApp(browser ?: key) != null) return false
+                if (browser == null) return key in OpeningPause.selected
+                return blockedTarget != null &&
+                    OpeningPause.matchWebsite(blockedTarget, OpeningPause.selected) == key &&
+                    Schedules.findBlockingScheduleForWebsite(blockedTarget) == null
+            }
+            if (!eligible()) {
                 finish()
                 return
             }
-            if (savedInstanceState?.getString(EXTRA_OPENING_APP) == pkg) {
+            if (savedInstanceState?.getString(EXTRA_OPENING_APP) == key) {
                 countdown = OpeningCountdown(savedInstanceState.getLong("deadline").takeIf { it > 0 })
             } else {
                 OpeningPause.show()
             }
             setContent {
                 ReDDBlockAndroidTheme {
-                    OpeningPauseScreen(blockedTarget ?: pkg, countdown,
+                    OpeningPauseScreen(blockedTarget ?: key, countdown,
                         onDecline = {
                             if (!replacingGate && !isFinishing) {
                                 OpeningPause.decline()
-                                goHomeAndFinish()
+                                if (browser != null && openFocusPage(browser)) finish()
+                                else goHomeAndFinish()
                             }
                         },
                         onComplete = {
                             if (!replacingGate && !isFinishing && hasWindowFocus()) {
-                                if (pkg in OpeningPause.selected && Schedules.findBlockingScheduleForApp(pkg) == null) {
-                                    OpeningPause.complete(pkg)
+                                if (eligible()) {
+                                    OpeningPause.complete(key)
                                 }
                             }
                             if (!replacingGate) finish()

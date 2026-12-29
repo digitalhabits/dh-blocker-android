@@ -135,13 +135,11 @@ fun CreateScheduleScreen(
         mutableStateOf(existingSchedule?.timing?.daysOfWeek ?: emptySet())
     }
     var blockedApps by remember { mutableStateOf(existingSchedule?.blockedApps ?: emptyList()) }
-    var blockedWebsites by remember { mutableStateOf(existingSchedule?.blockedWebsites ?: emptyList()) }
+    val websites = remember { WebsiteSelection(existingSchedule?.blockedWebsites.orEmpty()) }
     var frictionWordCount by remember { mutableIntStateOf(existingSchedule?.frictionWordCount ?: 15) }
     var autoReenableMinutes by remember { mutableIntStateOf(existingSchedule?.autoReenableMinutes ?: 1440) }
 
     var expandedSection by remember { mutableStateOf<EditorSection?>(EditorSection.WHAT_TO_BLOCK) }
-    var inlineWebsite by remember { mutableStateOf("") }
-    var inlineWebsiteError by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showStartTimePicker by remember { mutableStateOf(false) }
@@ -161,22 +159,6 @@ fun CreateScheduleScreen(
     )
     val selectedAutoReenableLabel = autoReenableOptions.firstOrNull { it.first == autoReenableMinutes }?.second
         ?: stringResource(R.string.auto_reenable_never)
-    // Adds the domain typed in the website field, if any. Returns false (and
-    // flags the field) when the text is not a valid domain.
-    fun commitInlineWebsite(): Boolean {
-        if (inlineWebsite.isBlank()) return true
-        val domain = normaliseDomain(inlineWebsite)
-        if (domain == null) {
-            inlineWebsiteError = true
-            expandedSection = EditorSection.WHAT_TO_BLOCK
-            return false
-        }
-        blockedWebsites = (blockedWebsites + domain).distinct()
-        inlineWebsite = ""
-        inlineWebsiteError = false
-        return true
-    }
-
     fun buildSchedule(): Schedule {
         val timing = ScheduleTiming(
             type = scheduleType,
@@ -198,7 +180,7 @@ fun CreateScheduleScreen(
             },
             timing = timing,
             blockedApps = blockedApps,
-            blockedWebsites = blockedWebsites,
+            blockedWebsites = websites.domains,
             frictionWordCount = frictionWordCount,
             autoReenableMinutes = autoReenableMinutes
         )
@@ -221,7 +203,10 @@ fun CreateScheduleScreen(
 
     fun saveSchedule() {
         if (scheduleName.isBlank()) return
-        if (!commitInlineWebsite()) return
+        if (!websites.commit()) {
+            expandedSection = EditorSection.WHAT_TO_BLOCK
+            return
+        }
         val schedule = buildSchedule()
         if (existingSchedule != null &&
             Schedules.isScheduleActive(existingSchedule.id) &&
@@ -342,90 +327,13 @@ fun CreateScheduleScreen(
 
             EditorSummaryCard(
                 title = stringResource(R.string.what_to_block),
-                summary = stringResource(R.string.what_to_block_summary, blockedWebsites.size, blockedApps.size),
+                summary = stringResource(R.string.what_to_block_summary, websites.domains.size, blockedApps.size),
                 expanded = expandedSection == EditorSection.WHAT_TO_BLOCK,
                 onClick = {
                     expandedSection = if (expandedSection == EditorSection.WHAT_TO_BLOCK) null else EditorSection.WHAT_TO_BLOCK
                 }
             ) {
-                if (blockedWebsites.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        blockedWebsites.forEach { domain ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        domain,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    IconButton(
-                                        onClick = { blockedWebsites = blockedWebsites - domain },
-                                        modifier = Modifier.size(24.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            contentDescription = stringResource(R.string.remove),
-                                            modifier = Modifier.size(14.dp),
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                } else {
-                    Text(
-                        stringResource(R.string.no_items_added),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-                OutlinedTextField(
-                    value = inlineWebsite,
-                    onValueChange = {
-                        inlineWebsite = it
-                        inlineWebsiteError = false
-                    },
-                    placeholder = { Text(stringResource(R.string.website_placeholder), color = MaterialTheme.colorScheme.outline) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    singleLine = true,
-                    isError = inlineWebsiteError,
-                    supportingText = if (inlineWebsiteError) {
-                        { Text(stringResource(R.string.invalid_website)) }
-                    } else null,
-                    trailingIcon = {
-                        IconButton(
-                            onClick = { commitInlineWebsite() },
-                            enabled = inlineWebsite.isNotBlank()
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add_website))
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { commitInlineWebsite() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                )
+                WebsiteEditor(websites)
                 Spacer(Modifier.height(10.dp))
                 if (blockedApps.isNotEmpty()) {
                     Card(
@@ -819,6 +727,109 @@ private fun TimePickerDialog(
     )
 }
 
+private class WebsiteSelection(initial: List<String>) {
+    var domains by mutableStateOf(initial)
+    var input by mutableStateOf("")
+    var error by mutableStateOf(false)
+
+    fun commit(): Boolean {
+        if (input.isBlank()) return true
+        val domain = normaliseDomain(input)
+        if (domain == null) {
+            error = true
+            return false
+        }
+        domains = (domains + domain).distinct()
+        input = ""
+        error = false
+        return true
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WebsiteEditor(selection: WebsiteSelection) {
+    if (selection.domains.isNotEmpty()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            selection.domains.forEach { domain ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            domain,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        IconButton(
+                            onClick = { selection.domains = selection.domains - domain },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.remove),
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    } else {
+        Text(
+            stringResource(R.string.no_items_added),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline
+        )
+        Spacer(Modifier.height(6.dp))
+    }
+    OutlinedTextField(
+        value = selection.input,
+        onValueChange = {
+            selection.input = it
+            selection.error = false
+        },
+        placeholder = { Text(stringResource(R.string.website_placeholder), color = MaterialTheme.colorScheme.outline) },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        singleLine = true,
+        isError = selection.error,
+        supportingText = if (selection.error) {
+            { Text(stringResource(R.string.invalid_website)) }
+        } else null,
+        trailingIcon = {
+            IconButton(
+                onClick = { selection.commit() },
+                enabled = selection.input.isNotBlank()
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add_website))
+            }
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { selection.commit() }),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    )
+}
+
 @Composable
 internal fun AppPickerDialog(
     openingSelection: Set<String>? = null,
@@ -855,7 +866,13 @@ internal fun AppPickerDialog(
     }
 
     var searchQuery by remember { mutableStateOf("") }
-    val selected = remember { mutableStateListOf<String>().apply { addAll(openingSelection.orEmpty()) } }
+    val selected = remember {
+        mutableStateListOf<String>().apply { addAll(openingSelection.orEmpty().filterNot(OpeningPause::isWebsite)) }
+    }
+    val websites = remember {
+        WebsiteSelection(openingSelection.orEmpty().filter(OpeningPause::isWebsite).map(OpeningPause::domain))
+    }
+    var showWebsites by remember { mutableStateOf(false) }
     val filteredApps = installedApps?.let { apps ->
         if (searchQuery.isBlank()) apps else apps.filter {
             val label = labelCache[it.packageName] ?: it.packageName
@@ -880,6 +897,20 @@ internal fun AppPickerDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf(R.string.opening_apps, R.string.opening_websites).forEachIndexed { index, label ->
+                            SegmentedButton(
+                                selected = showWebsites == (index == 1),
+                                onClick = { showWebsites = index == 1 },
+                                shape = SegmentedButtonDefaults.itemShape(index, 2)
+                            ) { Text(stringResource(label)) }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (showWebsites) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) { WebsiteEditor(websites) }
+                    return@Column
                 }
                 OutlinedTextField(
                     value = searchQuery,
@@ -932,7 +963,13 @@ internal fun AppPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onAppsSelected(selected.toList()) }, enabled = openingSelection != null || selected.isNotEmpty()) {
+            TextButton(onClick = {
+                if (websites.commit()) {
+                    onAppsSelected(selected + websites.domains.map(OpeningPause::websiteKey))
+                } else {
+                    showWebsites = true
+                }
+            }, enabled = openingSelection != null || selected.isNotEmpty()) {
                 val label = if (openingSelection != null) stringResource(R.string.save)
                     else stringResource(R.string.add_selected, selected.size)
                 Text(label, fontWeight = FontWeight.Bold)

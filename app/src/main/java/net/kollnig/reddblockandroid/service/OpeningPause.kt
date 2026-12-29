@@ -11,18 +11,35 @@ internal object OpeningPause {
             edit.apply()
         }
 
+    private const val SITE = "site:"
+    fun websiteKey(domain: String) = SITE + domain
+    fun isWebsite(key: String) = key.startsWith(SITE)
+    fun domain(key: String) = key.removePrefix(SITE)
+
+    // The broadest selected domain owns the grace period, including nested selections.
+    fun matchWebsite(host: String, selection: Set<String>): String? {
+        var domain = host
+        var match: String? = null
+        while ('.' in domain) {
+            val key = websiteKey(domain)
+            if (key in selection) match = key
+            domain = domain.substringAfter('.')
+        }
+        return match
+    }
+
     val shown get() = prefs.getInt("opening_shown", 0)
     val declined get() = prefs.getInt("opening_declined", 0)
     val completed get() = prefs.getInt("opening_completed", 0)
 
     fun show() = prefs.edit().putInt("opening_shown", shown + 1).apply()
     fun decline() = prefs.edit().putInt("opening_declined", declined + 1).apply()
-    fun until(pkg: String) = prefs.getLong("opening_until:$pkg", 0)
+    fun until(key: String) = prefs.getLong("opening_until:$key", 0)
     fun graceUntil(now: Long) = now + 10 * 60_000L
 
-    fun complete(pkg: String) {
+    fun complete(key: String) {
         prefs.edit()
-            .putLong("opening_until:$pkg", graceUntil(System.currentTimeMillis()))
+            .putLong("opening_until:$key", graceUntil(System.currentTimeMillis()))
             .putInt("opening_completed", completed + 1)
             .apply()
     }
