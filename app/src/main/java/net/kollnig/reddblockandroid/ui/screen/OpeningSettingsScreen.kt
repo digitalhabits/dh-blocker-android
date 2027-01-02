@@ -21,7 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -115,6 +115,7 @@ internal fun EditorTopBar(
     title: String,
     onBack: () -> Unit,
     saveEnabled: Boolean = true,
+    saveLabel: String = stringResource(R.string.save),
     onSave: () -> Unit
 ) {
     TopAppBar(
@@ -125,7 +126,7 @@ internal fun EditorTopBar(
             }
         },
         actions = {
-            TextButton(onClick = onSave, enabled = saveEnabled) { Text(stringResource(R.string.save)) }
+            TextButton(onClick = onSave, enabled = saveEnabled) { Text(saveLabel) }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
     )
@@ -143,26 +144,29 @@ private fun PauseHint() {
 }
 
 @Composable
-internal fun AppPickerDialog(
+internal fun AppPickerScreen(
     alreadySelected: Set<String>,
     onAppsSelected: (List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
     var selected by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.select_apps)) },
-        text = {
+    BackHandler(onBack = onDismiss)
+    Scaffold(
+        topBar = {
+            EditorTopBar(
+                title = stringResource(R.string.select_apps),
+                onBack = onDismiss,
+                saveEnabled = selected.isNotEmpty(),
+                saveLabel = stringResource(R.string.add_selected, selected.size),
+                onSave = { onAppsSelected(selected) }
+            )
+        }
+    ) { padding ->
+        Box(Modifier.padding(padding).imePadding().padding(horizontal = 16.dp)) {
             AppList(selected, { selected = it }, query, { query = it }, alreadySelected = alreadySelected)
-        },
-        confirmButton = {
-            TextButton(onClick = { onAppsSelected(selected) }, enabled = selected.isNotEmpty()) {
-                Text(stringResource(R.string.add_selected, selected.size))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
-    )
+        }
+    }
 }
 
 @Composable

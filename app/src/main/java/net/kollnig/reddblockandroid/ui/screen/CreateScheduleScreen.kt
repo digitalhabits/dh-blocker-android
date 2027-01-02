@@ -2,6 +2,7 @@ package net.kollnig.reddblockandroid.ui.screen
 
 import android.content.pm.PackageManager
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,14 +25,20 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -55,8 +61,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,23 +71,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import net.kollnig.reddblockandroid.R
 import net.kollnig.reddblockandroid.data.Schedule
 import net.kollnig.reddblockandroid.data.ScheduleTiming
 import net.kollnig.reddblockandroid.data.WordCount
 import net.kollnig.reddblockandroid.schedule.Schedules
-import net.kollnig.reddblockandroid.ui.theme.SoftRed
-import net.kollnig.reddblockandroid.ui.theme.TextHint
 import net.kollnig.reddblockandroid.util.normaliseDomain
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -108,29 +112,31 @@ fun CreateScheduleScreen(
     val locale = LocalConfiguration.current.locales[0]
     val existingSchedule = scheduleId?.let { Schedules.get(it) }
 
-    var scheduleName by remember { mutableStateOf(existingSchedule?.name ?: "") }
-    var scheduleType by remember {
+    var scheduleName by rememberSaveable { mutableStateOf(existingSchedule?.name ?: "") }
+    var scheduleType by rememberSaveable {
         mutableStateOf(existingSchedule?.timing?.type ?: ScheduleTiming.ScheduleType.WEEKLY)
     }
-    var selectedTime by remember {
+    var selectedTime by rememberSaveable {
         mutableStateOf(existingSchedule?.timing?.time ?: LocalTime.of(9, 0))
     }
-    var selectedEndTime by remember {
+    var selectedEndTime by rememberSaveable {
         mutableStateOf(existingSchedule?.timing?.endTime ?: LocalTime.of(17, 0))
     }
-    var selectedDays by remember {
+    var selectedDays by rememberSaveable {
         mutableStateOf(existingSchedule?.timing?.daysOfWeek ?: emptySet())
     }
-    var blockedApps by remember { mutableStateOf(existingSchedule?.blockedApps ?: emptyList()) }
-    val websites = remember { WebsiteSelection(existingSchedule?.blockedWebsites.orEmpty()) }
-    var frictionWordCount by remember { mutableIntStateOf(existingSchedule?.frictionWordCount ?: 15) }
-    var autoReenableMinutes by remember { mutableIntStateOf(existingSchedule?.autoReenableMinutes ?: 1440) }
+    var blockedApps by rememberSaveable { mutableStateOf(existingSchedule?.blockedApps ?: emptyList()) }
+    val websites = rememberSaveable(saver = WebsiteSelection.Saver) {
+        WebsiteSelection(existingSchedule?.blockedWebsites.orEmpty())
+    }
+    var frictionWordCount by rememberSaveable { mutableIntStateOf(existingSchedule?.frictionWordCount ?: 15) }
+    var autoReenableMinutes by rememberSaveable { mutableIntStateOf(existingSchedule?.autoReenableMinutes ?: 1440) }
 
-    var expandedSection by remember { mutableStateOf<EditorSection?>(EditorSection.WHAT_TO_BLOCK) }
-    var showAppPicker by remember { mutableStateOf(false) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showStartTimePicker by remember { mutableStateOf(false) }
-    var showEndTimePicker by remember { mutableStateOf(false) }
+    var expandedSection by rememberSaveable { mutableStateOf<EditorSection?>(if (existingSchedule == null) EditorSection.WHAT_TO_BLOCK else null) }
+    var showAppPicker by rememberSaveable { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showStartTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showEndTimePicker by rememberSaveable { mutableStateOf(false) }
 
     val autoReenableOptions = listOf(
         0 to stringResource(R.string.auto_reenable_never),
@@ -232,320 +238,314 @@ fun CreateScheduleScreen(
         )
         ScheduleTiming.ScheduleType.WEEKLY -> stringResource(
             R.string.when_to_block_summary_weekly,
-            daysSummary,
+            daysSummary.ifEmpty { stringResource(R.string.no_days_selected) },
             selectedTime.toString(),
             selectedEndTime.toString()
         )
     }
 
+    val scroll = rememberScrollState()
+    if (showAppPicker) {
+        AppPickerScreen(
+            alreadySelected = blockedApps.toSet(),
+            onAppsSelected = { selected ->
+                blockedApps = (blockedApps + selected).distinct()
+                showAppPicker = false
+            },
+            onDismiss = { showAppPicker = false }
+        )
+        return
+    }
+
+    val spaceIndex = remember(scheduleId) {
+        val spaces = Schedules.getAll()
+        spaces.indexOfFirst { it.id == scheduleId }.takeIf { it >= 0 } ?: spaces.size
+    }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        if (existingSchedule != null) stringResource(R.string.edit_focus_space)
-                        else stringResource(R.string.new_focus_space),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackPressed) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
-                    }
-                },
-                actions = {
-                    if (existingSchedule != null) {
-                        IconButton(onClick = { showDeleteDialog = true }) {
-                            Icon(
-                                Icons.Rounded.Delete,
-                                contentDescription = stringResource(R.string.delete),
-                                tint = SoftRed
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+            EditorTopBar(
+                title = stringResource(if (existingSchedule != null) R.string.edit_focus_space else R.string.new_focus_space),
+                onBack = onBackPressed,
+                saveEnabled = scheduleName.isNotBlank(),
+                onSave = ::saveSchedule
             )
-        },
-        bottomBar = {
-            Surface(
-                tonalElevation = 3.dp,
-                color = MaterialTheme.colorScheme.background,
-                modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding()
-            ) {
-                Button(
-                    onClick = { saveSchedule() },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(52.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    enabled = scheduleName.isNotBlank()
-                ) {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.save_changes), fontWeight = FontWeight.Bold)
-                }
-            }
         }
     ) { innerPadding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().padding(innerPadding).imePadding()
+                .verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            EditorSectionHeader(stringResource(R.string.focus_space_name))
             OutlinedTextField(
                 value = scheduleName,
                 onValueChange = { scheduleName = it },
-                placeholder = { Text(stringResource(R.string.focus_space_name), color = MaterialTheme.colorScheme.outline) },
+                label = { Text(stringResource(R.string.focus_space_name)) },
+                leadingIcon = if (scheduleName.isBlank()) null else {
+                    { SpaceInitial(scheduleName, spaceIndex) }
+                },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface
-                )
+                shape = MaterialTheme.shapes.large,
+                singleLine = true
             )
 
-            EditorSummaryCard(
-                title = stringResource(R.string.what_to_block),
-                summary = stringResource(R.string.what_to_block_summary, websites.domains.size, blockedApps.size),
-                expanded = expandedSection == EditorSection.WHAT_TO_BLOCK,
-                onClick = {
-                    expandedSection = if (expandedSection == EditorSection.WHAT_TO_BLOCK) null else EditorSection.WHAT_TO_BLOCK
-                }
-            ) {
-                WebsiteEditor(websites)
-                Spacer(Modifier.height(10.dp))
-                if (blockedApps.isNotEmpty()) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                Column {
+                    EditorSummaryRow(
+                        icon = Icons.Rounded.Apps,
+                        title = stringResource(R.string.what_to_block),
+                        summary = stringResource(
+                            R.string.what_to_block_summary,
+                            pluralStringResource(R.plurals.website_count, websites.domains.size, websites.domains.size),
+                            pluralStringResource(R.plurals.app_count, blockedApps.size, blockedApps.size)
+                        ),
+                        expanded = expandedSection == EditorSection.WHAT_TO_BLOCK,
+                        onClick = {
+                            expandedSection = if (expandedSection == EditorSection.WHAT_TO_BLOCK) null else EditorSection.WHAT_TO_BLOCK
+                        }
                     ) {
-                        Column {
-                            blockedApps.forEachIndexed { index, pkg ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                        WebsiteEditor(websites)
+                        Spacer(Modifier.height(10.dp))
+                        if (blockedApps.isNotEmpty()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                            ) {
+                                Column {
+                                    blockedApps.forEachIndexed { index, pkg ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AppIcon(pkg, 32.dp)
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(
+                                                appNameCache[pkg] ?: pkg,
+                                                modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            IconButton(
+                                                onClick = { blockedApps = blockedApps - pkg },
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Close,
+                                                    contentDescription = stringResource(R.string.remove),
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        if (index < blockedApps.lastIndex) {
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        FilledTonalButton(
+                            onClick = { showAppPicker = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Apps, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.add_app), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    EditorSummaryRow(
+                        icon = Icons.Rounded.Schedule,
+                        title = stringResource(R.string.when_to_block),
+                        summary = whenSummary,
+                        expanded = expandedSection == EditorSection.WHEN_TO_BLOCK,
+                        onClick = {
+                            expandedSection = if (expandedSection == EditorSection.WHEN_TO_BLOCK) null else EditorSection.WHEN_TO_BLOCK
+                        }
+                    ) {
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            val types = ScheduleTiming.ScheduleType.entries
+                            types.forEachIndexed { index, type ->
+                                SegmentedButton(
+                                    selected = scheduleType == type,
+                                    onClick = { scheduleType = type },
+                                    shape = SegmentedButtonDefaults.itemShape(index, types.size)
                                 ) {
                                     Text(
-                                        appNameCache[pkg] ?: pkg,
-                                        modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        when (type) {
+                                            ScheduleTiming.ScheduleType.DAILY -> stringResource(R.string.daily)
+                                            ScheduleTiming.ScheduleType.WEEKLY -> stringResource(R.string.weekly)
+                                            ScheduleTiming.ScheduleType.MANUAL -> stringResource(R.string.manual)
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    IconButton(
-                                        onClick = { blockedApps = blockedApps - pkg },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            contentDescription = stringResource(R.string.remove),
-                                            modifier = Modifier.size(16.dp),
-                                            tint = TextHint
-                                        )
-                                    }
                                 }
-                                if (index < blockedApps.lastIndex) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                        if (scheduleType != ScheduleTiming.ScheduleType.MANUAL) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                TimeChoiceCard(
+                                    label = stringResource(R.string.start_time),
+                                    time = selectedTime,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { showStartTimePicker = true }
+                                )
+                                TimeChoiceCard(
+                                    label = stringResource(R.string.end_time),
+                                    time = selectedEndTime,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { showEndTimePicker = true }
+                                )
+                            }
+                        }
+                        if (scheduleType == ScheduleTiming.ScheduleType.WEEKLY) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                stringResource(R.string.days),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                DayOfWeek.entries.forEach { day ->
+                                    val isSelected = day in selectedDays
+                                    val label = day.getDisplayName(TextStyle.FULL, locale)
+                                    Box(
+                                        modifier = Modifier.size(48.dp)
+                                            .semantics { contentDescription = label }
+                                            .toggleable(isSelected, role = Role.Checkbox) {
+                                                selectedDays = if (it) selectedDays + day else selectedDays - day
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Surface(
+                                            modifier = Modifier.size(38.dp),
+                                            shape = CircleShape,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    day.getDisplayName(TextStyle.NARROW, locale),
+                                                    style = MaterialTheme.typography.labelMedium
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                }
-                Button(
-                    onClick = { showAppPicker = true },
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Icon(Icons.Rounded.Apps, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.add_app), fontWeight = FontWeight.SemiBold)
-                }
-            }
 
-            EditorSummaryCard(
-                title = stringResource(R.string.when_to_block),
-                summary = whenSummary,
-                expanded = expandedSection == EditorSection.WHEN_TO_BLOCK,
-                onClick = {
-                    expandedSection = if (expandedSection == EditorSection.WHEN_TO_BLOCK) null else EditorSection.WHEN_TO_BLOCK
-                }
-            ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    val types = ScheduleTiming.ScheduleType.entries
-                    types.forEachIndexed { index, type ->
-                        SegmentedButton(
-                            selected = scheduleType == type,
-                            onClick = { scheduleType = type },
-                            shape = SegmentedButtonDefaults.itemShape(index, types.size)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    EditorSummaryRow(
+                        icon = Icons.Rounded.Lock,
+                        title = stringResource(R.string.to_stop_early),
+                        summary = stringResource(R.string.stop_early_summary, frictionWordCount, selectedAutoReenableLabel),
+                        expanded = expandedSection == EditorSection.TO_STOP_EARLY,
+                        onClick = {
+                            expandedSection = if (expandedSection == EditorSection.TO_STOP_EARLY) null else EditorSection.TO_STOP_EARLY
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                when (type) {
-                                    ScheduleTiming.ScheduleType.DAILY -> stringResource(R.string.daily)
-                                    ScheduleTiming.ScheduleType.WEEKLY -> stringResource(R.string.weekly)
-                                    ScheduleTiming.ScheduleType.MANUAL -> stringResource(R.string.manual)
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                stringResource(R.string.friction_word_count),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                frictionWordCount.toString(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                    }
-                }
-                if (scheduleType != ScheduleTiming.ScheduleType.MANUAL) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        TimeChoiceCard(
-                            label = stringResource(R.string.start_time),
-                            time = selectedTime,
-                            modifier = Modifier.weight(1f),
-                            onClick = { showStartTimePicker = true }
+                        Slider(
+                            value = frictionWordCount.toFloat(),
+                            onValueChange = { frictionWordCount = it.toInt() },
+                            valueRange = WordCount.MIN.toFloat()..WordCount.MAX.toFloat(),
+                            steps = WordCount.MAX - WordCount.MIN - 1,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary
+                            )
                         )
-                        TimeChoiceCard(
-                            label = stringResource(R.string.end_time),
-                            time = selectedEndTime,
-                            modifier = Modifier.weight(1f),
-                            onClick = { showEndTimePicker = true }
+                        Text(
+                            stringResource(R.string.friction_word_count_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                }
-                if (scheduleType == ScheduleTiming.ScheduleType.WEEKLY) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        stringResource(R.string.days),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        DayOfWeek.entries.forEach { day ->
-                            val isSelected = selectedDays.contains(day)
-                            Surface(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clickable {
-                                        selectedDays = if (isSelected) selectedDays - day else selectedDays + day
-                                    },
-                                shape = CircleShape,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                        Spacer(Modifier.height(12.dp))
+                        Text(stringResource(R.string.auto_reenable), style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(7.dp))
+                        var durationMenuExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(
+                            expanded = durationMenuExpanded,
+                            onExpandedChange = { durationMenuExpanded = it }
+                        ) {
+                            OutlinedTextField(
+                                value = selectedAutoReenableLabel,
+                                onValueChange = {},
+                                readOnly = true,
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = durationMenuExpanded)
+                                },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                            )
+                            ExposedDropdownMenu(
+                                expanded = durationMenuExpanded,
+                                onDismissRequest = { durationMenuExpanded = false }
                             ) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        day.getDisplayName(TextStyle.NARROW, locale),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                autoReenableOptions.forEach { (minutes, label) ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            autoReenableMinutes = minutes
+                                            durationMenuExpanded = false
+                                        }
                                     )
                                 }
                             }
                         }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.auto_reenable_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
-
-            EditorSummaryCard(
-                title = stringResource(R.string.to_stop_early),
-                summary = stringResource(R.string.stop_early_summary, frictionWordCount, selectedAutoReenableLabel),
-                expanded = expandedSection == EditorSection.TO_STOP_EARLY,
-                onClick = {
-                    expandedSection = if (expandedSection == EditorSection.TO_STOP_EARLY) null else EditorSection.TO_STOP_EARLY
-                }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            if (existingSchedule != null) {
+                TextButton(
+                    onClick = { showDeleteDialog = true },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(
-                        stringResource(R.string.friction_word_count),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        frictionWordCount.toString(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Icon(Icons.Rounded.Delete, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.delete_focus_space))
                 }
-                Slider(
-                    value = frictionWordCount.toFloat(),
-                    onValueChange = { frictionWordCount = it.toInt() },
-                    valueRange = WordCount.MIN.toFloat()..WordCount.MAX.toFloat(),
-                    steps = WordCount.MAX - WordCount.MIN - 1,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary
-                    )
-                )
-                Text(
-                    stringResource(R.string.friction_word_count_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.auto_reenable), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(7.dp))
-                var durationMenuExpanded by remember { mutableStateOf(false) }
-                ExposedDropdownMenuBox(
-                    expanded = durationMenuExpanded,
-                    onExpandedChange = { durationMenuExpanded = it }
-                ) {
-                    OutlinedTextField(
-                        value = selectedAutoReenableLabel,
-                        onValueChange = {},
-                        readOnly = true,
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = durationMenuExpanded)
-                        },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
-                    )
-                    ExposedDropdownMenu(
-                        expanded = durationMenuExpanded,
-                        onDismissRequest = { durationMenuExpanded = false }
-                    ) {
-                        autoReenableOptions.forEach { (minutes, label) ->
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = {
-                                    autoReenableMinutes = minutes
-                                    durationMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.auto_reenable_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
-                )
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -571,16 +571,6 @@ fun CreateScheduleScreen(
             onDismiss = { showEndTimePicker = false }
         )
     }
-    if (showAppPicker) {
-        AppPickerDialog(
-            alreadySelected = blockedApps.toSet(),
-            onAppsSelected = { selected ->
-                blockedApps = (blockedApps + selected).distinct()
-                showAppPicker = false
-            },
-            onDismiss = { showAppPicker = false }
-        )
-    }
     if (showDeleteDialog && existingSchedule != null) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -600,7 +590,7 @@ fun CreateScheduleScreen(
                         onSaveComplete()
                     }
                 }) {
-                    Text(stringResource(R.string.delete), color = SoftRed, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -611,56 +601,29 @@ fun CreateScheduleScreen(
 }
 
 @Composable
-private fun EditorSummaryCard(
+private fun EditorSummaryRow(
+    icon: ImageVector,
     title: String,
     summary: String,
     expanded: Boolean,
     onClick: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().shadow(1.dp, RoundedCornerShape(12.dp)),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (expanded) 2 else 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    if (expanded) "−" else "+",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (expanded) {
-                Spacer(Modifier.height(12.dp))
-                content()
-            }
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = { Icon(icon, null) },
+        headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        supportingContent = { Text(summary) },
+        trailingContent = {
+            Icon(
+                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                stringResource(if (expanded) R.string.collapse_section else R.string.expand_section)
+            )
         }
-    }
-}
-
-@Composable
-private fun EditorSectionHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(top = 4.dp)
     )
+    if (expanded) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content)
+    }
 }
 
 @Composable
@@ -746,41 +709,17 @@ internal fun WebsiteEditor(selection: WebsiteSelection) {
     if (selection.domains.isNotEmpty()) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             selection.domains.forEach { domain ->
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            domain,
-                            modifier = Modifier.weight(1f, fill = false),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        IconButton(
-                            onClick = { selection.domains = selection.domains - domain },
-                            modifier = Modifier.size(24.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.remove),
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                        }
+                InputChip(
+                    selected = true,
+                    onClick = { selection.domains = selection.domains - domain },
+                    label = { Text(domain, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    trailingIcon = {
+                        Icon(Icons.Rounded.Close, stringResource(R.string.remove), Modifier.size(18.dp))
                     }
-                }
+                )
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -788,7 +727,7 @@ internal fun WebsiteEditor(selection: WebsiteSelection) {
         Text(
             stringResource(R.string.no_items_added),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.outline
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(6.dp))
     }
@@ -798,7 +737,7 @@ internal fun WebsiteEditor(selection: WebsiteSelection) {
             selection.input = it
             selection.error = false
         },
-        placeholder = { Text(stringResource(R.string.website_placeholder), color = MaterialTheme.colorScheme.outline) },
+        placeholder = { Text(stringResource(R.string.website_placeholder)) },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
         singleLine = true,

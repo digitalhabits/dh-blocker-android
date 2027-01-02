@@ -23,6 +23,8 @@
     <!-- Focus spaces -->
     <string name="new_focus_space">New focus space</string>
     <string name="edit_focus_space">Edit focus space</string>
+    <string name="expand_section">Expand</string>
+    <string name="collapse_section">Collapse</string>
     <string name="focus_space_name">Focus space name</string>
     <string name="focus_space_blocking_now">Blocking now</string>
     <string name="focus_space_paused">Paused</string>
@@ -56,16 +58,17 @@
     <string name="start_time">Start time</string>
     <string name="end_time">End time</string>
     <string name="days">Days</string>
+    <string name="no_days_selected">No days selected</string>
     <string name="blocked_apps">Blocked Apps</string>
     <string name="blocked_websites">Blocked Websites</string>
-    <string name="add_app">Add App</string>
+    <string name="add_app">Add app</string>
     <string name="add_website">Add Website</string>
     <string name="remove">Remove</string>
     <string name="save">Save</string>
     <string name="select_time">Select Time</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
-    <string name="select_apps">Select Apps</string>
+    <string name="select_apps">Select apps</string>
     <string name="search_apps">Search apps…</string>
     <string name="add_selected">Add (%d)</string>
     <string name="add">Add</string>
@@ -80,8 +83,15 @@
     <string name="what_to_block">What to block</string>
     <string name="when_to_block">When to block</string>
     <string name="to_stop_early">To stop early</string>
-    <string name="save_changes">Save changes</string>
-    <string name="what_to_block_summary">%1$d websites · %2$d apps</string>
+    <string name="what_to_block_summary">%1$s · %2$s</string>
+    <plurals name="website_count">
+        <item quantity="one">%d website</item>
+        <item quantity="other">%d websites</item>
+    </plurals>
+    <plurals name="app_count">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apps</item>
+    </plurals>
     <string name="when_to_block_summary_manual">Manual · starts when enabled</string>
     <string name="when_to_block_summary_daily">Daily %1$s – %2$s</string>
     <string name="when_to_block_summary_weekly">%1$s · %2$s – %3$s</string>
