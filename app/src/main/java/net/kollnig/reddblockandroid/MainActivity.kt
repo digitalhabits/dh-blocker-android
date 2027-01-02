@@ -13,6 +13,7 @@ import androidx.navigation.navArgument
 import net.kollnig.reddblockandroid.ui.screen.CreateScheduleScreen
 import net.kollnig.reddblockandroid.ui.screen.FrictionGateScreen
 import net.kollnig.reddblockandroid.ui.screen.HomeScreen
+import net.kollnig.reddblockandroid.ui.screen.OpeningSettingsScreen
 import net.kollnig.reddblockandroid.ui.theme.ReDDBlockAndroidTheme
 
 class MainActivity : ComponentActivity() {
@@ -38,6 +39,7 @@ fun AppNavigation() {
     NavHost(navController = navController, startDestination = "home") {
         composable("home") {
             HomeScreen(
+                onEditPause = { navController.navigate("opening_pause") },
                 onCreateSchedule = { navController.navigate("create_schedule") },
                 onEditSchedule = { schedule ->
                     navController.navigate("edit_schedule/${schedule.id}")
@@ -48,6 +50,10 @@ fun AppNavigation() {
                     navController.navigate("friction_gate")
                 }
             )
+        }
+
+        composable("opening_pause") {
+            OpeningSettingsScreen(onBack = { navController.popBackStack() })
         }
 
         composable("create_schedule") {

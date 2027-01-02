@@ -2,6 +2,7 @@ package net.kollnig.reddblockandroid.service
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -10,6 +11,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.net.toUri
 import net.kollnig.reddblockandroid.MainActivity
 import net.kollnig.reddblockandroid.R
 import net.kollnig.reddblockandroid.UnlockActivity
@@ -19,13 +21,19 @@ import net.kollnig.reddblockandroid.util.TamperProtection
 import net.kollnig.reddblockandroid.util.containsAccessibilityText
 import net.kollnig.reddblockandroid.util.isPrefsInitialized
 import net.kollnig.reddblockandroid.util.prefs
-import androidx.core.net.toUri
 
 @SuppressLint("AccessibilityPolicy")
 class BlockerService : AccessibilityService() {
 
     private val visits = OpeningVisits()
-    private var lastCheckedUrl: String? = null
+    private val websiteVisits = OpeningVisits()
+    private var browser: String? = null
+    private val pendingUrlCheck = Runnable {
+        val pkg = browser ?: return@Runnable
+        if (!isScreenLocked() && Schedules.findBlockingScheduleForApp(pkg) == null) {
+            checkWebsite(pkg)
+        }
+    }
     private var lastUrlCheckTime: Long = 0
     private val URL_CHECK_THROTTLE_MS = 500L
 
@@ -37,11 +45,11 @@ class BlockerService : AccessibilityService() {
     private var lastSettingsGateWindowId: Int? = null
     private var settingsStringsLocale: java.util.Locale? = null
     private val settingsStrings = mutableMapOf<String, String?>()
-    private val settingsHandler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val settingsPageChecks = SettingsPageChecks(
         nowMillis = SystemClock::elapsedRealtime,
-        postDelayed = { runnable, delay -> settingsHandler.postDelayed(runnable, delay) },
-        removeCallbacks = settingsHandler::removeCallbacks,
+        postDelayed = { runnable, delay -> mainHandler.postDelayed(runnable, delay) },
+        removeCallbacks = mainHandler::removeCallbacks,
         accessWindow = TamperProtection.settingsAccess,
         requiredWordCount = TamperProtection::requiredWordCount,
         canCheck = { TamperProtection.isEnabled && !isScreenLocked() },
@@ -75,7 +83,10 @@ class BlockerService : AccessibilityService() {
 
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) {
-            if (isStateChange && event.className == MainActivity::class.java.name) visits.adopt(pkg)
+            if (isStateChange && event.className == MainActivity::class.java.name) {
+                visits.adopt(pkg)
+                changeBrowser(null)
+            }
             return
         }
 
@@ -83,52 +94,36 @@ class BlockerService : AccessibilityService() {
         // while any block is active, gate our own pages in Settings.
         if (pkg in SETTINGS_PACKAGES && settingsPageChecks.request(checkImmediately = isStateChange)) return
 
-        if (isStateChange && OpeningPause.selected.isNotEmpty() && pkg != "com.android.systemui" &&
-            activePackage() == pkg
-        ) {
-            if (pkg in OpeningPause.selected) {
+        val selection = OpeningPause.selected
+        val supported = isSupportedBrowser(pkg)
+        val foregroundChange = isStateChange && pkg != "com.android.systemui" &&
+            (selection.isNotEmpty() || browser != null || supported) && activePackage() == pkg
+        if (foregroundChange) changeBrowser(pkg.takeIf { supported })
+
+        if (supported && (!isStateChange || foregroundChange) && Schedules.findBlockingScheduleForApp(pkg) == null) {
+            val elapsed = SystemClock.elapsedRealtime() - lastUrlCheckTime
+            if (isStateChange || pkg != browser || elapsed >= URL_CHECK_THROTTLE_MS) {
+                if (checkWebsite(pkg)) return
+            } else {
+                // A tab switch may be the last event in a burst.
+                mainHandler.removeCallbacks(pendingUrlCheck)
+                mainHandler.postDelayed(pendingUrlCheck, URL_CHECK_THROTTLE_MS - elapsed)
+            }
+        }
+
+        if (foregroundChange) {
+            if (pkg in selection) {
                 val blocked = Schedules.findBlockingScheduleForApp(pkg) != null ||
-                    (isSupportedBrowser(pkg) && websiteGateTakesPriority(event))
+                    (supported && Schedules.findActiveSchedules().any { it.blockedWebsites.isNotEmpty() } &&
+                        extractUrl(pkg)?.let(::extractDomain) == null)
                 if (visits.enter(pkg, System.currentTimeMillis(), OpeningPause.until(pkg), blocked)) {
-                    startActivity(Intent(this, UnlockActivity::class.java).apply {
-                        putExtra(UnlockActivity.EXTRA_OPENING_APP, pkg)
-                        putExtra(UnlockActivity.EXTRA_BLOCKED_TARGET, getAppLabel(pkg))
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    })
+                    launchPause(pkg, getAppLabel(pkg))
                 }
             } else {
                 visits.adopt(pkg)
             }
         }
         if (isStateChange) return
-
-        // Check for website blocking in supported browsers.
-        // If the browser app itself is blocked, skip URL-based website handling
-        // so the whole browser is gated as an app (go home on cancel) rather than
-        // redirected to the digitalhabits.org focus page like a single blocked site.
-        if (isSupportedBrowser(pkg) && Schedules.findBlockingScheduleForApp(pkg) == null) {
-            val currentTime = System.currentTimeMillis()
-            if (currentTime - lastUrlCheckTime >= URL_CHECK_THROTTLE_MS) {
-                val url = extractUrlFromEvent(event)
-                if (url != null) {
-                    lastUrlCheckTime = currentTime
-                    if (url != lastCheckedUrl) {
-                        lastCheckedUrl = url
-                        val domain = extractDomain(url)
-                        if (domain != null) {
-                            val blockingSchedule = Schedules.findBlockingScheduleForWebsite(domain)
-                            if (blockingSchedule != null) {
-                                Log.d(TAG, "Blocking website $domain in browser ($pkg)")
-                                visits.adopt(pkg)
-                                navigateBrowserToBlank(pkg)
-                                launchFrictionGate(blockingSchedule.id, blockingSchedule.name, domain, isWebsite = true)
-                                return
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
         // Check app blocking
         if (shouldSkipPackage(pkg)) return
@@ -274,11 +269,47 @@ class BlockerService : AccessibilityService() {
         }
     }
 
-    private fun websiteGateTakesPriority(event: AccessibilityEvent): Boolean {
-        if (Schedules.findActiveSchedules().none { it.blockedWebsites.isNotEmpty() }) return false
-        // A browser may still be loading a blocked site when its window first appears.
-        val domain = extractUrlFromEvent(event)?.let(::extractDomain) ?: return true
-        return Schedules.findBlockingScheduleForWebsite(domain) != null
+    private fun changeBrowser(pkg: String?) {
+        if (browser == pkg) return
+        browser = pkg
+        websiteVisits.adopt(null)
+        mainHandler.removeCallbacks(pendingUrlCheck)
+        lastUrlCheckTime = 0
+    }
+
+    private fun checkWebsite(pkg: String): Boolean {
+        val host = extractUrl(pkg)?.let(::extractDomain) ?: return false
+        changeBrowser(pkg)
+        mainHandler.removeCallbacks(pendingUrlCheck)
+        lastUrlCheckTime = SystemClock.elapsedRealtime()
+        val schedule = Schedules.findBlockingScheduleForWebsite(host)
+        val site = OpeningPause.matchWebsite(host, OpeningPause.selected)
+        if (schedule != null) {
+            visits.adopt(pkg)
+            websiteVisits.adopt(site)
+            if (!openFocusPage(pkg)) performGlobalAction(GLOBAL_ACTION_HOME)
+            launchFrictionGate(schedule.id, schedule.name, host, isWebsite = true)
+            return true
+        }
+        if (site == null) {
+            websiteVisits.adopt(null)
+            return false
+        }
+        // Returning from the site prompt must not trigger a second prompt for the browser.
+        visits.adopt(pkg)
+        if (websiteVisits.enter(site, System.currentTimeMillis(), OpeningPause.until(site), blocked = false)) {
+            launchPause(site, host, pkg)
+        }
+        return true
+    }
+
+    private fun launchPause(key: String, label: String, browserPackage: String? = null) {
+        startActivity(Intent(this, UnlockActivity::class.java).apply {
+            putExtra(UnlockActivity.EXTRA_OPENING_APP, key)
+            putExtra(UnlockActivity.EXTRA_BLOCKED_TARGET, label)
+            putExtra(UnlockActivity.EXTRA_BROWSER, browserPackage)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
     }
 
     private fun launchFrictionGate(
@@ -369,25 +400,10 @@ class BlockerService : AccessibilityService() {
         return packageName in browserUrlViewIds
     }
 
-    private fun navigateBrowserToBlank(browserPackage: String) {
-        try {
-            val uri = "https://digitalhabits.org".toUri()
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                setPackage(browserPackage)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-            lastCheckedUrl = null
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to navigate browser to blocked page", e)
-            performGlobalAction(GLOBAL_ACTION_HOME)
-        }
-    }
-
-    private fun extractUrlFromEvent(event: AccessibilityEvent): String? {
+    private fun extractUrl(pkg: String): String? {
         val root = rootInActiveWindow ?: return null
         try {
-            val pkg = event.packageName?.toString() ?: return null
+            if (root.packageName?.toString() != pkg) return null
             val viewIds = browserUrlViewIds[pkg] ?: return null
             val knownUrlViewIds = viewIds.map { "$pkg:id/$it" } + viewIds
 
@@ -488,6 +504,7 @@ class BlockerService : AccessibilityService() {
         (getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
 
     private fun cancelSettingsChecks() {
+        mainHandler.removeCallbacks(pendingUrlCheck)
         settingsPageChecks.cancel()
         if (TamperProtection.settingsAccess.onGranted === onSettingsAccessGranted) {
             TamperProtection.settingsAccess.onGranted = null
@@ -495,6 +512,7 @@ class BlockerService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        mainHandler.removeCallbacks(pendingUrlCheck)
         settingsPageChecks.cancel()
     }
 
@@ -515,4 +533,15 @@ class BlockerService : AccessibilityService() {
          *  One UI shows accessibility settings in its own package. */
         private val SETTINGS_PACKAGES = setOf(SETTINGS_PACKAGE, "com.samsung.accessibility")
     }
+}
+
+internal fun Context.openFocusPage(browser: String): Boolean = try {
+    startActivity(Intent(Intent.ACTION_VIEW, "https://digitalhabits.org".toUri()).apply {
+        setPackage(browser)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    })
+    true
+} catch (e: Exception) {
+    Log.e("BlockerService", "Failed to open focus page", e)
+    false
 }

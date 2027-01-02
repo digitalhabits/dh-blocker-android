@@ -34,6 +34,7 @@ import net.kollnig.reddblockandroid.service.OpeningCountdown
 internal fun OpeningPauseScreen(
     label: String,
     countdown: OpeningCountdown,
+    appPackage: String?,
     onDecline: () -> Unit,
     onComplete: () -> Unit
 ) {
@@ -54,6 +55,7 @@ internal fun OpeningPauseScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)
         ) {
+            if (appPackage != null) AppIcon(appPackage, 80.dp)
             Text(stringResource(R.string.opening_question, label),
                 style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             Button(onClick = onDecline, modifier = Modifier.fillMaxWidth()) {

@@ -1,7 +1,5 @@
 package net.kollnig.reddblockandroid.ui.screen
 
-import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,14 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,15 +31,11 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,13 +59,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -87,10 +77,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import net.kollnig.reddblockandroid.R
-import net.kollnig.reddblockandroid.service.OpeningPause
 import net.kollnig.reddblockandroid.data.Schedule
 import net.kollnig.reddblockandroid.data.ScheduleTiming
 import net.kollnig.reddblockandroid.data.WordCount
@@ -135,13 +122,11 @@ fun CreateScheduleScreen(
         mutableStateOf(existingSchedule?.timing?.daysOfWeek ?: emptySet())
     }
     var blockedApps by remember { mutableStateOf(existingSchedule?.blockedApps ?: emptyList()) }
-    var blockedWebsites by remember { mutableStateOf(existingSchedule?.blockedWebsites ?: emptyList()) }
+    val websites = remember { WebsiteSelection(existingSchedule?.blockedWebsites.orEmpty()) }
     var frictionWordCount by remember { mutableIntStateOf(existingSchedule?.frictionWordCount ?: 15) }
     var autoReenableMinutes by remember { mutableIntStateOf(existingSchedule?.autoReenableMinutes ?: 1440) }
 
     var expandedSection by remember { mutableStateOf<EditorSection?>(EditorSection.WHAT_TO_BLOCK) }
-    var inlineWebsite by remember { mutableStateOf("") }
-    var inlineWebsiteError by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showStartTimePicker by remember { mutableStateOf(false) }
@@ -161,22 +146,6 @@ fun CreateScheduleScreen(
     )
     val selectedAutoReenableLabel = autoReenableOptions.firstOrNull { it.first == autoReenableMinutes }?.second
         ?: stringResource(R.string.auto_reenable_never)
-    // Adds the domain typed in the website field, if any. Returns false (and
-    // flags the field) when the text is not a valid domain.
-    fun commitInlineWebsite(): Boolean {
-        if (inlineWebsite.isBlank()) return true
-        val domain = normaliseDomain(inlineWebsite)
-        if (domain == null) {
-            inlineWebsiteError = true
-            expandedSection = EditorSection.WHAT_TO_BLOCK
-            return false
-        }
-        blockedWebsites = (blockedWebsites + domain).distinct()
-        inlineWebsite = ""
-        inlineWebsiteError = false
-        return true
-    }
-
     fun buildSchedule(): Schedule {
         val timing = ScheduleTiming(
             type = scheduleType,
@@ -198,7 +167,7 @@ fun CreateScheduleScreen(
             },
             timing = timing,
             blockedApps = blockedApps,
-            blockedWebsites = blockedWebsites,
+            blockedWebsites = websites.domains,
             frictionWordCount = frictionWordCount,
             autoReenableMinutes = autoReenableMinutes
         )
@@ -221,7 +190,10 @@ fun CreateScheduleScreen(
 
     fun saveSchedule() {
         if (scheduleName.isBlank()) return
-        if (!commitInlineWebsite()) return
+        if (!websites.commit()) {
+            expandedSection = EditorSection.WHAT_TO_BLOCK
+            return
+        }
         val schedule = buildSchedule()
         if (existingSchedule != null &&
             Schedules.isScheduleActive(existingSchedule.id) &&
@@ -342,90 +314,13 @@ fun CreateScheduleScreen(
 
             EditorSummaryCard(
                 title = stringResource(R.string.what_to_block),
-                summary = stringResource(R.string.what_to_block_summary, blockedWebsites.size, blockedApps.size),
+                summary = stringResource(R.string.what_to_block_summary, websites.domains.size, blockedApps.size),
                 expanded = expandedSection == EditorSection.WHAT_TO_BLOCK,
                 onClick = {
                     expandedSection = if (expandedSection == EditorSection.WHAT_TO_BLOCK) null else EditorSection.WHAT_TO_BLOCK
                 }
             ) {
-                if (blockedWebsites.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        blockedWebsites.forEach { domain ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        domain,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    IconButton(
-                                        onClick = { blockedWebsites = blockedWebsites - domain },
-                                        modifier = Modifier.size(24.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            contentDescription = stringResource(R.string.remove),
-                                            modifier = Modifier.size(14.dp),
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                } else {
-                    Text(
-                        stringResource(R.string.no_items_added),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-                OutlinedTextField(
-                    value = inlineWebsite,
-                    onValueChange = {
-                        inlineWebsite = it
-                        inlineWebsiteError = false
-                    },
-                    placeholder = { Text(stringResource(R.string.website_placeholder), color = MaterialTheme.colorScheme.outline) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    singleLine = true,
-                    isError = inlineWebsiteError,
-                    supportingText = if (inlineWebsiteError) {
-                        { Text(stringResource(R.string.invalid_website)) }
-                    } else null,
-                    trailingIcon = {
-                        IconButton(
-                            onClick = { commitInlineWebsite() },
-                            enabled = inlineWebsite.isNotBlank()
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add_website))
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { commitInlineWebsite() }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                )
+                WebsiteEditor(websites)
                 Spacer(Modifier.height(10.dp))
                 if (blockedApps.isNotEmpty()) {
                     Card(
@@ -819,125 +714,112 @@ private fun TimePickerDialog(
     )
 }
 
+internal class WebsiteSelection(initial: List<String>) {
+    companion object {
+        val Saver = listSaver<WebsiteSelection, String>(
+            save = { listOf(it.input, it.error.toString()) + it.domains },
+            restore = { WebsiteSelection(it.drop(2)).apply { input = it[0]; error = it[1].toBoolean() } }
+        )
+    }
+
+    var domains by mutableStateOf(initial)
+    var input by mutableStateOf("")
+    var error by mutableStateOf(false)
+
+    fun commit(): Boolean {
+        if (input.isBlank()) return true
+        val domain = normaliseDomain(input)
+        if (domain == null) {
+            error = true
+            return false
+        }
+        domains = (domains + domain).distinct()
+        input = ""
+        error = false
+        return true
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AppPickerDialog(
-    openingSelection: Set<String>? = null,
-    alreadySelected: Set<String>,
-    onAppsSelected: (List<String>) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    var installedApps by remember { mutableStateOf<List<ApplicationInfo>?>(null) }
-    var labelCache by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-
-    LaunchedEffect(alreadySelected, openingSelection) {
-        val (apps, labels) = withContext(Dispatchers.IO) {
-            val homeApps = if (openingSelection == null) emptySet() else {
-                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                context.packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet()
-            }
-            val allApps = context.packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
-                .filter { appInfo ->
-                    val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                    val hasLauncher = context.packageManager.getLaunchIntentForPackage(appInfo.packageName) != null
-                    val isNotSelf = appInfo.packageName != context.packageName
-                    val eligible = if (openingSelection != null) hasLauncher && appInfo.packageName !in homeApps
-                        else !isSystem || hasLauncher
-                    eligible && isNotSelf && !alreadySelected.contains(appInfo.packageName)
-                }
-            val cache = allApps.associate {
-                it.packageName to context.packageManager.getApplicationLabel(it).toString()
-            }
-            allApps.sortedBy { cache[it.packageName]?.lowercase() } to cache
-        }
-        installedApps = apps
-        labelCache = labels
-    }
-
-    var searchQuery by remember { mutableStateOf("") }
-    val selected = remember { mutableStateListOf<String>().apply { addAll(openingSelection.orEmpty()) } }
-    val filteredApps = installedApps?.let { apps ->
-        if (searchQuery.isBlank()) apps else apps.filter {
-            val label = labelCache[it.packageName] ?: it.packageName
-            label.contains(searchQuery, ignoreCase = true) || it.packageName.contains(searchQuery, ignoreCase = true)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(if (openingSelection == null) R.string.select_apps else R.string.opening_pause),
-                fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (openingSelection != null) {
-                    Text(stringResource(R.string.opening_hint), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        stringResource(R.string.opening_stats, OpeningPause.shown, OpeningPause.declined,
-                            OpeningPause.completed),
-                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.search_apps)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) }
-                )
-                Spacer(Modifier.height(8.dp))
-                if (filteredApps == null) {
-                    Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+internal fun WebsiteEditor(selection: WebsiteSelection) {
+    if (selection.domains.isNotEmpty()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            selection.domains.forEach { domain ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        items(filteredApps, key = { it.packageName }) { appInfo ->
-                            val label = labelCache[appInfo.packageName] ?: appInfo.packageName
-                            val isChecked = selected.contains(appInfo.packageName)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = isChecked,
-                                    onCheckedChange = {
-                                        if (isChecked) selected.remove(appInfo.packageName)
-                                        else selected.add(appInfo.packageName)
-                                    },
-                                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        appInfo.packageName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.outline,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
+                        Text(
+                            domain,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        IconButton(
+                            onClick = { selection.domains = selection.domains - domain },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.remove),
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
                         }
                     }
                 }
             }
+        }
+        Spacer(Modifier.height(8.dp))
+    } else {
+        Text(
+            stringResource(R.string.no_items_added),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline
+        )
+        Spacer(Modifier.height(6.dp))
+    }
+    OutlinedTextField(
+        value = selection.input,
+        onValueChange = {
+            selection.input = it
+            selection.error = false
         },
-        confirmButton = {
-            TextButton(onClick = { onAppsSelected(selected.toList()) }, enabled = openingSelection != null || selected.isNotEmpty()) {
-                val label = if (openingSelection != null) stringResource(R.string.save)
-                    else stringResource(R.string.add_selected, selected.size)
-                Text(label, fontWeight = FontWeight.Bold)
+        placeholder = { Text(stringResource(R.string.website_placeholder), color = MaterialTheme.colorScheme.outline) },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        singleLine = true,
+        isError = selection.error,
+        supportingText = if (selection.error) {
+            { Text(stringResource(R.string.invalid_website)) }
+        } else null,
+        trailingIcon = {
+            IconButton(
+                onClick = { selection.commit() },
+                enabled = selection.input.isNotBlank()
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add_website))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { selection.commit() }),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
     )
 }
